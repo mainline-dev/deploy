@@ -135,6 +135,7 @@ report-deploy:
 
 - No commit names a story: it says so, tells Mainline nothing, and succeeds with `deployed` as 0.
 - The push's previous head, or the tag before, is not in the checkout, such as without `fetch-depth: 0` or after a force-push: it warns and reads only the deployed commit.
+- Mainline records fewer stories than the commits name: it warns and succeeds. Mainline passes over a story already released, one belonging to another team and an ID that matches no story.
 - Mainline refuses the report, such as for a wrong token: the step fails and shows Mainline's error.
 - Mainline cannot be reached, or is failing: it tries three more times, then the step fails.
 - The answer is not Mainline's, such as a sign-in page from a wrong `url`: the step fails.

@@ -213,6 +213,20 @@ test_gives_back_the_count_mainline_reports() {
   stop_stub
 }
 
+test_warns_when_mainline_records_fewer_stories_than_named() {
+  repo_with 'Rotate the key [DBDF9FEF] [ABCDEF12]'
+  start_stub 200 '{"deployed":1}'
+  run GITHUB_ACTIONS=true
+  check 'succeeds when Mainline records fewer stories' '0' "$status"
+  check 'warns when Mainline records fewer stories' 'yes' "$(says '^::warning::')"
+  check 'still gives back the count Mainline reports' 'deployed=1' "$(cat "$output_file")"
+  stop_stub
+  start_stub 200 '{"deployed":2}'
+  run GITHUB_ACTIONS=true
+  check 'does not warn when Mainline records every story' 'no' "$(says '^::warning::')"
+  stop_stub
+}
+
 test_fails_with_the_error_when_mainline_refuses() {
   repo_with 'Rotate the key [DBDF9FEF]'
   start_stub 401 '{"error":"unauthorized"}'

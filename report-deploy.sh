@@ -170,5 +170,11 @@ deployed="$(tr -d '\r\n' < "$body" | grep -oE '"deployed"[[:space:]]*:[[:space:]
 if [ -z "$deployed" ]; then
   fail "The answer from $url had no count of deployed stories, so check that url is where Mainline runs."
 fi
-echo "Mainline recorded $deployed of $(wc -l <<<"$ids" | tr -d ' ') stories as deployed: $(paste -sd' ' - <<<"$ids")"
+named="$(wc -l <<<"$ids" | tr -d ' ')"
+echo "Mainline recorded $deployed of $named stories as deployed: $(paste -sd' ' - <<<"$ids")"
+# Mainline passes over a story already released, one of another team's and an
+# ID that matches no story. The deploy itself went out, so this only warns.
+if [ "$deployed" -lt "$named" ]; then
+  warn "Mainline recorded $deployed of the $named stories named. It passes over a story already released, one belonging to another team and an ID that matches no story."
+fi
 output "deployed=$deployed"
