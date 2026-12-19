@@ -60,6 +60,10 @@ jobs:
           assert request['path'] == '/api/teams/3f2a1c4e-0000-4000-8000-000000000001/deploys', request['path']
           assert request['auth'] == 'Bearer test-token', request['auth']
           assert json.loads(request['body'])['story_ids'] == ['abcdef12', 'dbdf9fef'], request['body']
+          body = json.loads(request['body'])
+          assert body['repo'] == '${{ github.repository }}', body
+          assert body['environment'] == 'production', body
+          assert body['commit'] == '${{ github.sha }}', body
           PY
       # Without stories, it reads this push's own commits from the checkout.
       # What they name varies, so this checks only that it reads them and counts.

@@ -59,6 +59,9 @@ A push is read from its own previous head, not from the last deploy that worked.
 | `stories` | Story IDs to report, separated by spaces or commas, instead of reading them from the commits. |
 | `since` | A commit to read the story IDs after, instead of the push's previous head. The commit itself is not read. |
 | `tag-pattern` | Which tags count as the one before, for a deploy of a tag, such as `v*.*.*`. |
+| `environment` | Where the deploy went. Defaults to `production`. |
+
+With each report the Action also sends the repo it ran in, as owner/name, and the full hash of the deployed commit, so a story's history in Mainline shows where each deploy came from. A story with commits in more than one repo counts as deployed once each of those repos has reported a deploy.
 
 ## Outputs
 
@@ -99,7 +102,7 @@ curl -sf -X POST \
   -d '{"story_ids": ["DBDF9FEF"]}'
 ```
 
-Give each story's eight characters from its card, or its full ID. Mainline answers with `{"deployed": N}`, the number of stories it recorded as deployed. For a self-hosted install, use its address in place of `https://mainline.dev`.
+Give each story's eight characters from its card, or its full ID. To say where the deploy went, add `"repo"` as owner/name, `"environment"` and `"commit"` as the full hash; a report without an environment is a production deploy. Mainline answers with `{"deployed": N}`, the number of stories it recorded as deployed. For a self-hosted install, use its address in place of `https://mainline.dev`.
 
 To have the story IDs read from your commits, as the Action does, run its script instead. It needs bash, git and curl, and a checkout with the whole history.
 
@@ -118,7 +121,8 @@ It reads these from the environment:
 | `DEPLOYED_SHA` | The deployed commit. Defaults to `HEAD`. |
 | `PUSH_BEFORE` | The branch's head before the push, to read every commit since it. |
 | `DEPLOYED_TAG` | The tag's name when the deploy is of a tag, to read every commit since the tag before it. |
-| `MAINLINE_STORIES`, `MAINLINE_SINCE`, `MAINLINE_TAG_PATTERN` | The same as the `stories`, `since` and `tag-pattern` inputs. |
+| `MAINLINE_REPO` | The repo deployed from, as owner/name, such as `acme/shop`. |
+| `MAINLINE_STORIES`, `MAINLINE_SINCE`, `MAINLINE_TAG_PATTERN`, `MAINLINE_ENVIRONMENT` | The same as the `stories`, `since`, `tag-pattern` and `environment` inputs. |
 
 In GitLab CI, with the team's ID and token as CI/CD variables named as above:
 
@@ -128,7 +132,7 @@ report-deploy:
     GIT_DEPTH: 0
   script:
     - curl -sfO https://raw.githubusercontent.com/mainline-dev/deploy/v1/report-deploy.sh
-    - PUSH_BEFORE="$CI_COMMIT_BEFORE_SHA" DEPLOYED_SHA="$CI_COMMIT_SHA" DEPLOYED_TAG="$CI_COMMIT_TAG" bash report-deploy.sh
+    - MAINLINE_REPO="$CI_PROJECT_PATH" PUSH_BEFORE="$CI_COMMIT_BEFORE_SHA" DEPLOYED_SHA="$CI_COMMIT_SHA" DEPLOYED_TAG="$CI_COMMIT_TAG" bash report-deploy.sh
 ```
 
 ## What it does when
@@ -139,7 +143,7 @@ report-deploy:
 - Mainline refuses the report, such as for a wrong token: the step fails and shows Mainline's error.
 - Mainline cannot be reached, or is failing: it tries three more times, then the step fails.
 - The answer is not Mainline's, such as a sign-in page from a wrong `url`: the step fails.
-- `url` does not start with `https://` or `http://`, or `stories` has something that is not a story ID: the step fails before anything is sent.
+- `url` does not start with `https://` or `http://`, `stories` has something that is not a story ID, the repo is not owner/name, or `environment` is not a plain name: the step fails before anything is sent.
 
 A failed step fails your job, even though the deploy went out. To carry on regardless, add `continue-on-error: true` to the step.
 

@@ -2,11 +2,15 @@
 # Tells Mainline which stories a deploy put into production. The stories come
 # from the IDs in square brackets in the deployed commits' messages: the eight
 # characters a card shows, or a full story ID, in any case. Or from a list
-# given as MAINLINE_STORIES.
+# given as MAINLINE_STORIES. The report also says where the deploy went: the
+# repo it came from, as owner/name, when MAINLINE_REPO gives one; the
+# environment, production unless MAINLINE_ENVIRONMENT names another; and the
+# full hash of the deployed commit, when the checkout has it.
 #
 # Reads: MAINLINE_TEAM_ID, MAINLINE_TOKEN, MAINLINE_URL, MAINLINE_STORIES,
-# MAINLINE_SINCE, MAINLINE_TAG_PATTERN, PUSH_BEFORE (the push's previous head),
-# DEPLOYED_SHA, DEPLOYED_TAG (the tag's name, when the deploy is of a tag).
+# MAINLINE_SINCE, MAINLINE_TAG_PATTERN, MAINLINE_REPO, MAINLINE_ENVIRONMENT,
+# PUSH_BEFORE (the push's previous head), DEPLOYED_SHA, DEPLOYED_TAG (the
+# tag's name, when the deploy is of a tag).
 # Writes the count Mainline reports to GITHUB_OUTPUT as deployed=N.
 #
 # It runs in any pipeline with bash, git and curl, not only GitHub Actions.
@@ -50,12 +54,21 @@ url="$(trimmed "${MAINLINE_URL:-}")"
 url="${url:-https://mainline.dev}"
 url="${url%/}"
 deployed_sha="${DEPLOYED_SHA:-HEAD}"
+repo="$(trimmed "${MAINLINE_REPO:-}")"
+environment="$(trimmed "${MAINLINE_ENVIRONMENT:-}")"
+environment="${environment:-production}"
 
 plain='^[A-Za-z0-9._-]+$'
 if [ -z "$team" ]; then fail 'team-id is required.'; fi
 if [ -z "$token" ]; then fail 'token is required.'; fi
 if ! [[ "$team" =~ $plain ]]; then fail 'team-id is not a team ID: copy it from the deploy webhook page in your team settings.'; fi
 case "$token" in *[[:space:]]*) fail 'token has a space or a line end inside it.' ;; esac
+if [ -n "$repo" ] && ! [[ "$repo" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
+  fail "repo must be the repository's owner and name, such as acme/shop, and $repo is not."
+fi
+if ! [[ "$environment" =~ $plain ]]; then
+  fail "environment must be a plain name, such as production, and $environment is not."
+fi
 # Without one, curl would send the token over plain http.
 case "$url" in
   https://*|http://*) ;;
@@ -133,7 +146,12 @@ fi
 
 quoted=''
 while read -r id; do quoted+="\"$id\","; done <<<"$ids"
-json="{\"story_ids\":[${quoted%,}]}"
+# The deployed commit's full hash, when the checkout has it.
+commit="$(git rev-parse -q --verify "$deployed_sha^{commit}" 2>/dev/null || true)"
+json="{\"story_ids\":[${quoted%,}],\"environment\":\"$environment\""
+if [ -n "$repo" ]; then json+=",\"repo\":\"$repo\""; fi
+if [ -n "$commit" ]; then json+=",\"commit\":\"$commit\""; fi
+json+='}'
 body="$(mktemp)"
 trap 'rm -f "$body"' EXIT
 

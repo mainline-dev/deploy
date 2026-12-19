@@ -1,5 +1,5 @@
 name: Report a deploy to Mainline
-description: Tells Mainline which stories a deploy put into production, from the story IDs in the deployed commits.
+description: Tells Mainline which stories a deploy put into production, from the story IDs in the deployed commits, and from which repo and commit.
 author: Mainline Systems
 branding:
   icon: upload-cloud
@@ -24,6 +24,9 @@ inputs:
   tag-pattern:
     description: Which tags count as the one before, for a deploy of a tag, such as v*.*.*
     default: ''
+  environment:
+    description: Where the deploy went. Every deploy Mainline counts goes to production.
+    default: production
 
 outputs:
   deployed:
@@ -45,4 +48,6 @@ runs:
         PUSH_BEFORE: ${{ github.event.before }}
         DEPLOYED_SHA: ${{ github.sha }}
         MAINLINE_TAG_PATTERN: ${{ inputs.tag-pattern }}
+        MAINLINE_ENVIRONMENT: ${{ inputs.environment }}
+        MAINLINE_REPO: ${{ github.repository }}
         DEPLOYED_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}

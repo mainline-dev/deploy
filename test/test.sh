@@ -44,13 +44,16 @@ stop_stub() { kill "$stub" 2>/dev/null; wait "$stub" 2>/dev/null; }
 run() {
   output_file="$(mktemp)"
   out="$(cd "$work" && env -u MAINLINE_STORIES -u MAINLINE_SINCE -u MAINLINE_TAG_PATTERN -u PUSH_BEFORE \
-    -u DEPLOYED_SHA -u DEPLOYED_TAG -u GITHUB_ACTIONS MAINLINE_TEAM_ID="$team" MAINLINE_TOKEN=secret-token \
+    -u DEPLOYED_SHA -u DEPLOYED_TAG -u GITHUB_ACTIONS -u MAINLINE_REPO -u MAINLINE_ENVIRONMENT MAINLINE_TEAM_ID="$team" MAINLINE_TOKEN=secret-token \
     MAINLINE_URL="http://127.0.0.1:$port" GITHUB_OUTPUT="$output_file" "$@" bash "$script" 2>&1)"
   status=$?
 }
 
 sent() { python3 -c "import json,sys; print(json.loads(open(sys.argv[1]).readline())[sys.argv[2]])" "$record" "$1"; }
 says() { grep -q -e "$1" <<<"$out" && echo yes || echo no; }
+
+# A field of the report sent, or nothing when the report left it out.
+sent_field() { python3 -c "import json,sys; print(json.loads(json.loads(open(sys.argv[1]).readline())['body']).get(sys.argv[2], ''))" "$record" "$1"; }
 
 sent_ids() { python3 -c "import json,sys; [print(i) for l in open(sys.argv[1]) for i in sorted(json.loads(json.loads(l)['body'])['story_ids'])]" "$record"; }
 requests() { wc -l < "$record" | tr -d ' '; }
@@ -463,6 +466,55 @@ test_fails_with_a_reason_when_the_deployed_commit_is_missing() {
   check 'fails when the deployed commit is not in the checkout' '1' "$status"
   check 'says the deployed commit is missing' 'yes' "$(says 'Cannot find the deployed commit')"
   check 'calls nothing when the deployed commit is missing' '0' "$(requests)"
+  stop_stub
+}
+
+test_sends_the_repo_the_environment_and_the_deployed_commit() {
+  repo_with 'Earlier [11111111]' 'Rotate the key [DBDF9FEF]'
+  start_stub
+  run DEPLOYED_SHA="$(commit_at 0)" MAINLINE_REPO=acme/shop MAINLINE_ENVIRONMENT=staging
+  check 'sends the repo it deployed from' 'acme/shop' "$(sent_field repo)"
+  check 'sends the environment it deployed to' 'staging' "$(sent_field environment)"
+  check 'sends the full hash of the deployed commit' "$(commit_at 0)" "$(sent_field commit)"
+  stop_stub
+}
+
+test_sends_production_when_no_environment_is_given() {
+  repo_with 'Rotate the key [DBDF9FEF]'
+  start_stub
+  run MAINLINE_REPO=acme/shop
+  check 'sends production when no environment is given' 'production' "$(sent_field environment)"
+  check 'sends the full hash of HEAD when no deployed commit is given' "$(commit_at 0)" "$(sent_field commit)"
+  stop_stub
+}
+
+test_sends_no_repo_when_none_is_given() {
+  repo_with 'Rotate the key [DBDF9FEF]'
+  start_stub
+  run
+  check 'sends no repo when none is given' '' "$(sent_field repo)"
+  stop_stub
+}
+
+test_sends_no_commit_for_stories_named_outside_a_checkout() {
+  work="$(mktemp -d)"
+  start_stub
+  run MAINLINE_STORIES=DBDF9FEF MAINLINE_REPO=acme/shop
+  check 'reports the stories named outside a checkout' 'dbdf9fef' "$(sent_ids)"
+  check 'sends no commit outside a checkout' '' "$(sent_field commit)"
+  stop_stub
+}
+
+test_refuses_a_repo_or_environment_that_is_not_a_plain_name() {
+  repo_with 'Rotate the key [DBDF9FEF]'
+  start_stub
+  run MAINLINE_REPO='acme/shop"x'
+  check 'fails on a repo that is not owner/name' '1' "$status"
+  check 'says the repo is not owner/name' 'yes' "$(says 'repo must be')"
+  run MAINLINE_ENVIRONMENT='prod uction'
+  check 'fails on an environment that is not a plain name' '1' "$status"
+  check 'says the environment is not a plain name' 'yes' "$(says 'environment must be')"
+  check 'calls nothing for a repo or environment it refuses' '0' "$(requests)"
   stop_stub
 }
 
